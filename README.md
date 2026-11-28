@@ -282,6 +282,11 @@ up an earlier copy. Use `-FontFace <name>` to select an installed font,
 
 ## Command reference
 
+Interactive startup and `kshell` show the supplied lightning K / Shell logo as a
+monochrome terminal wordmark. It follows the terminal background, needs no image
+protocol or special font, and falls back to the welcome text below 64 columns.
+`NO_COLOR` and redirected output remain free of color escapes.
+
 These are **all built-in command names and aliases in this source tree**.
 `[value]` means optional; `...` means multiple values. Only documented flags
 are supported. Use `--` before a filename beginning with `-` where the usage

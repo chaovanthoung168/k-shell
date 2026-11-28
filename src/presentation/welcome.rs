@@ -1,40 +1,25 @@
 use std::io::{self, Write};
 
-/// Shared outline lettering matched to the supplied reference. Color is confined to
-/// the logo; normal welcome text uses the terminal's foreground.
-pub const LOGO: &[&str] = &[
-    " _  __   ____  _   _ _____ _     _     ",
-    "| |/ /  / ___|| | | | ____| |   | |    ",
-    "| ' /   \\___ \\| |_| |  _| | |   | |    ",
-    "| . \\    ___) |  _  | |___| |___| |___ ",
-    "|_|\\_\\  |____/|_| |_|_____|_____|_____|",
-];
+/// Monochrome half-block rendering of assets/kshell-logo.png, cropped to the
+/// artwork and sampled at 64 pixels wide. Each terminal row holds two pixel rows;
+/// spaces preserve the host background without requiring image-protocol support.
+pub const LOGO: &str = include_str!("../../assets/welcome-logo.txt");
 
 pub fn write(output: &mut dyn Write, color: bool, width: usize) -> io::Result<()> {
     writeln!(output)?;
-    if width >= 42 {
-        let colors = [
-            "224;92;84",
-            "224;187;64",
-            "93;194;98",
-            "81;157;212",
-            "173;107;215",
-        ];
-        for line in LOGO {
-            for (column, character) in line.chars().enumerate() {
-                if color && column % 8 == 0 {
-                    write!(
-                        output,
-                        "\x1b[38;2;{}m",
-                        colors[(column / 8).min(colors.len() - 1)]
-                    )?;
-                }
-                write!(output, "{character}")?;
-            }
-            if color {
-                write!(output, "\x1b[0m")?;
-            }
-            writeln!(output)?;
+    let logo_width = LOGO
+        .lines()
+        .map(unicode_width::UnicodeWidthStr::width)
+        .max()
+        .unwrap_or(0);
+    if width >= logo_width {
+        if color {
+            // Keep the host foreground for contrast on both light and dark themes.
+            write!(output, "\x1b[1m")?;
+        }
+        write!(output, "{LOGO}")?;
+        if color {
+            write!(output, "\x1b[0m")?;
         }
         writeln!(output)?;
     }

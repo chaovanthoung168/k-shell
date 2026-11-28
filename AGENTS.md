@@ -345,7 +345,7 @@ Guidelines:
   and NoAnimation runs use plain stages. Packaged offline setup fills pixels
   left to right. Print the exact full-path launch command: a child PowerShell
   cannot update its parent's PATH. -Launch is opt-in; never launch in tests.
-  Interactive startup and successful package setup show a K Shell ASCII welcome;
+  Interactive startup and successful package setup show a K Shell logo welcome;
   explicit --welcome previews it, while normal batch/-c execution stays clean.
   The `kshell` builtin explicitly prints the same welcome to its supplied output
   stream without starting another shell or relying on PATH. The shared renderer
@@ -385,7 +385,8 @@ Guidelines:
   cached/builtin prefixes retain their normal foreground. Interactive command
   diagnostics use Style::Error only when stderr is a terminal and colors are
   enabled; redirected stderr and batch execution stay plain. The welcome uses
-  reference-matched ASCII outline lettering with the original rainbow colors;
+  supplied lightning K / Shell artwork, sampled as monochrome Unicode half-blocks
+  in assets/welcome-logo.txt. Show it only when its terminal-cell width fits;
   restore the normal foreground before the welcome text. `interactive::validation` must
   remain side-effect-free: reuse utility/tree parsers; do not run built-ins or
   arbitrary commands to validate a preview. Docker's profile covers global

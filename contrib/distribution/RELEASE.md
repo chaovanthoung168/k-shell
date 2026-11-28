@@ -1,11 +1,15 @@
-K Shell 0.1.7 includes the native `kreq` HTTP client and K Shell Package Manager
-(`kpm`) in the downloadable Windows executable. Both are builtins: no separate
-installation is needed. The v0.1.6 binary did not contain these commands even
-after their source was added to the main branch.
+K Shell 0.1.8 updates interactive startup and the `kshell` builtin to show the
+monochrome lightning K / Shell terminal logo, following the host terminal
+background without image-protocol or special font requirements and falling back
+to text below 64 columns.
 
-After upgrading, exit any running K Shell session and launch K Shell again. Try:
+It also includes everything from v0.1.7: the native `kreq` HTTP client and K
+Shell Package Manager (`kpm`) built directly into the downloadable Windows
+executable. After upgrading, exit any running K Shell session and launch K Shell
+again. Try:
 
 ```text
+kshell
 kreq --help
 kpm list
 kpm install

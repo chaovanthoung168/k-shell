@@ -188,33 +188,36 @@ fn welcome_is_explicit_or_interactive_and_uses_k_shell_branding() {
     assert!(text.contains("Welcome to K Shell"));
     assert!(!text.contains("oh my zsh"));
     assert!(!text.contains('\x1b'));
-    let mut rainbow = Vec::new();
-    welcome::write(&mut rainbow, true, 80).unwrap();
-    let rainbow = String::from_utf8(rainbow).unwrap();
-    for rgb in [
-        "224;92;84",
-        "224;187;64",
-        "93;194;98",
-        "81;157;212",
-        "173;107;215",
-    ] {
-        assert!(rainbow.contains(&format!("\x1b[38;2;{rgb}m")));
-    }
-    assert_eq!(plain(&rainbow), text);
+    assert!(text.contains(welcome::LOGO));
+    let mut colored = Vec::new();
+    welcome::write(&mut colored, true, 80).unwrap();
+    let colored = String::from_utf8(colored).unwrap();
+    assert!(colored.contains("\x1b[1m"));
+    assert_eq!(plain(&colored), text);
     assert!(
-        !rainbow
+        !colored
             .split("Welcome to K Shell")
             .nth(1)
             .unwrap()
             .contains('\x1b')
     );
-    let mut narrow = Vec::new();
-    welcome::write(&mut narrow, false, 30).unwrap();
-    assert!(
-        !String::from_utf8(narrow)
-            .unwrap()
-            .contains(welcome::LOGO[0])
+    // Block glyphs occupy one terminal cell each, despite their UTF-8 byte size.
+    // The full wordmark must fit without wrapping; narrower windows keep the text.
+    assert_eq!(
+        welcome::LOGO
+            .lines()
+            .map(unicode_width::UnicodeWidthStr::width)
+            .max(),
+        Some(64)
     );
+    for (width, shows_logo) in [(30, false), (63, false), (64, true)] {
+        let mut output = Vec::new();
+        welcome::write(&mut output, false, width).unwrap();
+        let output = String::from_utf8(output).unwrap();
+        assert_eq!(output.contains(welcome::LOGO), shows_logo);
+        assert!(output.contains("Welcome to K Shell"));
+        assert!(!output.contains('\x1b'));
+    }
     let batch = Command::new(env!("CARGO_BIN_EXE_kshell"))
         .args(["-c", "echo hello"])
         .output()
