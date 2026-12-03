@@ -57,6 +57,16 @@ impl Environment {
                     && let Some(name) = path.file_stem().and_then(|s| s.to_str())
                 {
                     environment.names.push(name.into());
+                } else if *tool == Tool::Node
+                    && let Some(name) = path.file_stem().and_then(|s| s.to_str())
+                    && !matches!(name.to_ascii_lowercase().as_str(), "npm" | "npx")
+                    && crate::platform::npm::ShimLauncher::parse_shim(
+                        &path,
+                        Some(&home.join("node.exe")),
+                    )
+                    .is_some()
+                {
+                    environment.names.push(name.into());
                 }
             }
             if *tool == Tool::Java {
@@ -103,13 +113,24 @@ impl Environment {
         environment.names.dedup();
         Ok(environment)
     }
+    pub(crate) fn node_home(&self) -> Option<&Path> {
+        self.node.as_deref()
+    }
     pub fn apply(&self, command: &mut Command) -> Result<()> {
         if self.bins.is_empty() {
             return Ok(());
         }
         let mut paths = self.bins.clone();
+        let base_path = command
+            .get_envs()
+            .find(|(key, _)| {
+                key.to_str()
+                    .is_some_and(|name| name.eq_ignore_ascii_case("PATH"))
+            })
+            .and_then(|(_, value)| value.map(OsString::from))
+            .or_else(|| std::env::var_os("PATH"));
         paths.extend(
-            std::env::var_os("PATH")
+            base_path
                 .map(|p| std::env::split_paths(&p).collect::<Vec<_>>())
                 .unwrap_or_default(),
         );

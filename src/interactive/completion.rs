@@ -225,6 +225,10 @@ fn quote_word(value: &str) -> String {
 /// Snapshot native command names once at startup (and after cd), rather than
 /// scanning PATH on every keypress. Actual execution still resolves each command.
 pub fn native_commands(cwd: &Path) -> Vec<String> {
+    native_commands_with_node(cwd, None)
+}
+
+pub(crate) fn native_commands_with_node(cwd: &Path, node_home: Option<&Path>) -> Vec<String> {
     let mut names = BTreeSet::new();
     if let Some(path) = std::env::var_os("PATH") {
         for directory in std::env::split_paths(&path) {
@@ -277,11 +281,55 @@ pub fn native_commands(cwd: &Path) -> Vec<String> {
         }
     }
     #[cfg(windows)]
-    for name in ["npm", "npx"] {
-        if let Some(tool) = crate::platform::npm::PackageTool::parse(name)
-            && crate::platform::npm::PackageLauncher::find(tool, cwd).is_ok()
-        {
-            names.insert(name.to_owned());
+    {
+        let (npm_directories, fallback_node) =
+            crate::platform::npm::search_directories(cwd, node_home);
+        for name in ["npm", "npx"] {
+            if let Some(tool) = crate::platform::npm::PackageTool::parse(name)
+                && crate::platform::npm::PackageLauncher::find_in(
+                    tool,
+                    &npm_directories,
+                    fallback_node.as_deref(),
+                )
+                .is_some()
+            {
+                names.insert(name.to_owned());
+            }
+        }
+        let pathext = std::env::var_os("PATHEXT").unwrap_or_else(|| ".COM;.EXE".into());
+        let pathext_text = pathext.to_string_lossy();
+        for directory in npm_directories {
+            let Ok(entries) = std::fs::read_dir(directory) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let Some(extension) = path.extension().and_then(|ext| ext.to_str()) else {
+                    continue;
+                };
+                if extension.eq_ignore_ascii_case("cmd")
+                    && let Some(stem) = path.file_stem().and_then(|stem| stem.to_str())
+                    && !stem.contains('.')
+                    && crate::platform::npm::ShimLauncher::parse_shim(
+                        &path,
+                        fallback_node.as_deref(),
+                    )
+                    .is_some()
+                {
+                    names.insert(stem.to_owned());
+                } else if (extension.eq_ignore_ascii_case("exe")
+                    || extension.eq_ignore_ascii_case("com"))
+                    && path.is_file()
+                    && pathext_text
+                        .split(';')
+                        .any(|ext| ext.eq_ignore_ascii_case(&format!(".{extension}")))
+                    && let Some(stem) = path.file_stem().and_then(|stem| stem.to_str())
+                    && !stem.contains('.')
+                    && !stem.eq_ignore_ascii_case("node")
+                {
+                    names.insert(stem.to_owned());
+                }
+            }
         }
     }
     #[cfg(windows)]
@@ -310,6 +358,7 @@ pub struct ShellHelper {
     pub(crate) cwd: PathBuf,
     pub(crate) native_commands: Vec<String>,
     managed_names: Vec<String>,
+    managed_node_home: Option<PathBuf>,
     pub(crate) history_hinter: rustyline::hint::HistoryHinter,
     pub(crate) appearance: crate::presentation::Appearance,
     pub(crate) colors_enabled: bool,
@@ -324,6 +373,7 @@ impl ShellHelper {
             cwd,
             native_commands,
             managed_names: Vec::new(),
+            managed_node_home: None,
             history_hinter: rustyline::hint::HistoryHinter::new(),
             appearance: Default::default(),
             colors_enabled: false,
@@ -334,22 +384,35 @@ impl ShellHelper {
 
     pub fn set_cwd(&mut self, cwd: &Path) {
         if self.cwd != cwd {
-            self.suggestion.borrow_mut().take();
-            self.native_commands = native_commands(cwd);
-            self.native_commands
-                .extend(self.managed_names.iter().cloned());
             self.cwd = cwd.to_path_buf();
+            self.refresh_commands();
         }
     }
 
     /// The interactive host supplies actual terminal/NO_COLOR capabilities.
-    pub(crate) fn set_managed_names(&mut self, names: &[String]) {
-        if self.managed_names != names {
-            self.managed_names = names.to_vec();
-            self.native_commands = native_commands(&self.cwd);
-            self.native_commands.extend(names.iter().cloned());
-            self.suggestion.borrow_mut().take();
+    pub(crate) fn set_managed(&mut self, names: &[String], node_home: Option<&Path>) {
+        if self.update_managed(names, node_home) {
+            self.refresh_commands();
         }
+    }
+
+    pub(crate) fn update_managed(&mut self, names: &[String], node_home: Option<&Path>) -> bool {
+        let node_home = node_home.map(Path::to_path_buf);
+        if self.managed_names != names || self.managed_node_home != node_home {
+            self.managed_names = names.to_vec();
+            self.managed_node_home = node_home;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn refresh_commands(&mut self) {
+        self.suggestion.borrow_mut().take();
+        self.native_commands =
+            native_commands_with_node(&self.cwd, self.managed_node_home.as_deref());
+        self.native_commands
+            .extend(self.managed_names.iter().cloned());
     }
 
     /// The interactive host supplies actual terminal/NO_COLOR capabilities.
@@ -360,6 +423,56 @@ impl ShellHelper {
     /// Remember actual outcomes without replaying commands to validate hints.
     pub fn record_command_result(&mut self, cwd: &Path, line: &str, status: i32) {
         self.feedback.record(cwd, line, status);
-        self.suggestion.borrow_mut().take();
+        self.refresh_commands();
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn managed_node_shims_installed_mid_session_appear_after_command_refresh() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "kshell-completion-test-{}-{nanos}",
+            std::process::id()
+        ));
+        let node_home = root.join("node");
+        fs::create_dir_all(&node_home).unwrap();
+        fs::write(node_home.join("node.exe"), b"fixture").unwrap();
+
+        let mut helper = ShellHelper::new(root.clone());
+        helper.set_managed(&["node".into(), "npm".into()], Some(&node_home));
+        assert!(
+            !helper
+                .native_commands
+                .iter()
+                .any(|name| name == "newlyinstalled")
+        );
+
+        let script = node_home.join("node_modules/newlyinstalled/bin/cli.js");
+        fs::create_dir_all(script.parent().unwrap()).unwrap();
+        fs::write(&script, b"console.log('ok');").unwrap();
+        fs::write(
+            node_home.join("newlyinstalled.cmd"),
+            "@ECHO off\r\nSET dp0=%~dp0\r\n\"%dp0%\\node.exe\" \"%dp0%\\node_modules\\newlyinstalled\\bin\\cli.js\" %*\r\n",
+        )
+        .unwrap();
+
+        helper.record_command_result(&root, "npm install -g newlyinstalled", 0);
+        assert!(
+            helper
+                .native_commands
+                .iter()
+                .any(|name| name == "newlyinstalled")
+        );
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

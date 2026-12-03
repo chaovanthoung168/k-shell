@@ -133,6 +133,23 @@ impl ShellState {
                         args[1..].iter().map(std::ffi::OsString::from).collect();
                     launcher.command(&arguments, &self.cwd)
                 }
+                Err(error)
+                    if cfg!(windows)
+                        && error.status == 127
+                        && platform::npm::is_bare_command(&args[0]) =>
+                {
+                    let Some(launcher) = platform::npm::ShimLauncher::find(
+                        &args[0],
+                        &self.cwd,
+                        self.managed.node_home(),
+                    )?
+                    else {
+                        return Err(error);
+                    };
+                    let arguments: Vec<std::ffi::OsString> =
+                        args[1..].iter().map(std::ffi::OsString::from).collect();
+                    launcher.command(&arguments, &self.cwd)?
+                }
                 Err(error) => return Err(error),
             }
         };

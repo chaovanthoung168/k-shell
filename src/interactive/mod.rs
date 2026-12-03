@@ -155,6 +155,7 @@ pub fn run(state: &mut ShellState) -> Result<i32, ShellError> {
         .history_ignore_space(true)
         .completion_type(CompletionType::Circular)
         .build();
+    platform::refresh_interactive_path_from_registry();
     let mut editor = Editor::<ShellHelper, DefaultHistory>::with_config(config)
         .map_err(|error| ShellError::new(format!("editor: {error}"), 1))?;
     editor.set_helper(Some(ShellHelper::new(state.cwd().to_path_buf())));
@@ -186,7 +187,7 @@ pub fn run(state: &mut ShellState) -> Result<i32, ShellError> {
         }
         if let Some(helper) = editor.helper_mut() {
             helper.set_cwd(state.cwd());
-            helper.set_managed_names(&state.managed.names);
+            helper.set_managed(&state.managed.names, state.managed.node_home());
             helper.appearance = state.appearance();
             helper.set_colors_enabled(console.colors_enabled());
         }
@@ -231,6 +232,7 @@ pub fn run(state: &mut ShellState) -> Result<i32, ShellError> {
             appearance: state.appearance(),
         };
         let command_cwd = state.cwd().to_path_buf();
+        platform::refresh_interactive_path_from_registry();
         match state.execute_with_format(&line, &mut output, format) {
             Ok(outcome) if outcome.action == ShellAction::Exit => return Ok(outcome.status),
             Ok(outcome) if outcome.action == ShellAction::ChooseTheme => {
@@ -285,7 +287,9 @@ pub fn run(state: &mut ShellState) -> Result<i32, ShellError> {
                 );
             }
         }
+        platform::refresh_interactive_path_from_registry();
         if let Some(helper) = editor.helper_mut() {
+            helper.update_managed(&state.managed.names, state.managed.node_home());
             helper.record_command_result(&command_cwd, &line, state.last_status());
         }
     }

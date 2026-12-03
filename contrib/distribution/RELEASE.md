@@ -1,12 +1,10 @@
-K Shell 0.1.8 updates interactive startup and the `kshell` builtin to show the
-monochrome lightning K / Shell terminal logo, following the host terminal
-background without image-protocol or special font requirements and falling back
-to text below 64 columns.
+K Shell 0.1.9 makes newly installed CLI tools work immediately without reopening
+K Shell:
 
-It also includes everything from v0.1.7: the native `kreq` HTTP client and K
-Shell Package Manager (`kpm`) built directly into the downloadable Windows
-executable. After upgrading, exit any running K Shell session and launch K Shell
-again. Try:
+- Resolves global npm / pnpm / bun / `.npmrc` CLI `.cmd` shims and native binaries natively (without invoking `cmd.exe`), including KPM-managed Node tools and `.\` / quoted `"node"` / extensionless targets.
+- Refreshes interactive `PATH` from the Windows Registry (`HKLM` and `HKCU`) at startup, before each command, and after each command, expanding registry-defined environment variables (such as `PNPM_HOME` or `BUN_INSTALL`) and updating completion/highlighting immediately.
+
+It also includes everything from v0.1.8 and v0.1.7: the monochrome lightning K / Shell terminal logo (`kshell`), the native `kreq` HTTP client, and K Shell Package Manager (`kpm`) built directly into the downloadable Windows executable. After upgrading, exit any running K Shell session and launch K Shell again. Try:
 
 ```text
 kshell

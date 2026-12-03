@@ -98,11 +98,15 @@ as metadata, never executes that wrapper, and is not general batch compatibility
 
 The Windows `npm`/`npx` adapter in `platform::npm` launches native `node.exe`
 with the selected installation's `node_modules/npm/bin/npm-cli.js` or
-`npx-cli.js`. Discovery only checks known local paths; never execute or parse
-wrapper scripts or run npm prefix helpers during discovery/completion. Prefer
-PATH installations in order and adjacent Node, with a resolved native Node
-fallback for a separate npm prefix. Prepend Node's directory to child PATH only.
-Native npm/npx executables retain precedence; explicit script paths stay rejected.
+`npx-cli.js`. `platform::npm::ShimLauncher` also resolves bare global CLI
+commands installed via `npm install -g` by reading `%dp0%`/`%~dp0`-relative
+`.exe`/`.com` or `.js`/`.cjs`/`.mjs` targets from `<name>.cmd` as metadata
+without executing `.cmd`/`.bat` scripts. Discovery only checks known local paths;
+never execute or parse wrapper scripts or run npm prefix helpers during
+discovery/completion. Prefer PATH installations in order and adjacent Node, with
+a resolved native Node fallback for a separate npm prefix. Prepend Node's
+directory to child PATH only. Native executables retain precedence; explicit
+script paths stay rejected.
 Package-script execution belongs to npm and can use its normal Windows script
 shell (usually CMD); K Shell still does not delegate its own input parsing.
 Automated npm checks use fixture packages and offline mode, never install
